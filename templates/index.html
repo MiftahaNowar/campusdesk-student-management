@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A clean student records dashboard built with Flask and SQLite.">
+  <title>CampusDesk · Student Management</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('dashboard') }}">
+      <span class="brand-mark">C</span><span>Campus<span class="brand-light">Desk</span></span>
+    </a>
+    <div class="workspace-label">WORKSPACE</div>
+    <a class="nav-link active" href="{{ url_for('dashboard') }}"><span class="nav-icon">▦</span> Overview</a>
+    <a class="nav-link" href="#students"><span class="nav-icon">♙</span> Students <span class="nav-count">{{ total }}</span></a>
+    <a class="nav-link" href="#departments"><span class="nav-icon">▤</span> Departments</a>
+    <div class="sidebar-bottom">
+      <div class="help-card">
+        <div class="help-icon">✦</div>
+        <strong>Keep records tidy</strong>
+        <p>Manage student information in one simple place.</p>
+      </div>
+      <div class="user-mini">
+        <div class="avatar">MN</div>
+        <div><strong>Admin Workspace</strong><small>Student records</small></div>
+        <span class="dots">•••</span>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="breadcrumb">Workspace <span>/</span> <strong>Overview</strong></div>
+      <div class="top-actions"><span class="live-dot"></span><span class="top-status">System operational</span><div class="top-avatar">MN</div><form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-secondary">Log out</button></form></div>
+    </header>
+
+    <section class="page-heading">
+      <div><div class="eyebrow">STUDENT DIRECTORY</div><h1>Good day, Admin <span class="wave">✦</span></h1><p>Here’s what’s happening with your student records.</p></div>
+      <div class="heading-actions"><a class="btn btn-secondary" href="{{ url_for('export_csv') }}">↓ <span>Export CSV</span></a><button class="btn btn-primary" onclick="openModal()">＋ <span>Add student</span></button></div>
+    </section>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}<div class="flash-wrap">{% for category, message in messages %}<div class="flash {{ category }}">{{ message }}<button onclick="this.parentElement.remove()">×</button></div>{% endfor %}</div>{% endif %}
+    {% endwith %}
+
+    <section class="stats-grid">
+      <article class="stat-card"><div class="stat-top"><span>Total students</span><span class="stat-icon purple">♙</span></div><div class="stat-number">{{ total }}</div><div class="stat-foot"><span class="stat-note">All registered records</span></div></article>
+      <article class="stat-card"><div class="stat-top"><span>Departments</span><span class="stat-icon blue">▤</span></div><div class="stat-number">{{ department_count }}</div><div class="stat-foot"><span class="stat-note">Unique departments</span></div></article>
+      <article class="stat-card"><div class="stat-top"><span>New this week</span><span class="stat-icon green">↗</span></div><div class="stat-number">{{ new_this_week }}</div><div class="stat-foot"><span class="stat-note">Added in the last 7 days</span></div></article>
+    </section>
+
+    <section class="content-grid">
+      <div class="panel directory-panel" id="students">
+        <div class="panel-heading"><div><h2>Student directory</h2><p>View and manage your student information.</p></div><span class="record-pill">{{ matched }} found</span></div>
+        <form class="filters" method="get" action="{{ url_for('dashboard') }}">
+          <label class="search-box"><span>⌕</span><input type="search" name="q" value="{{ query }}" placeholder="Search name, ID, email..."></label>
+          <select name="department" aria-label="Filter by department" onchange="this.form.submit()">
+            <option value="">All departments</option>
+            {% for dept in departments %}<option value="{{ dept.department }}" {% if selected_department == dept.department %}selected{% endif %}>{{ dept.department }}</option>{% endfor %}
+          </select>
+          <button class="btn btn-filter" type="submit">Filter</button>
+          {% if query or selected_department %}<a class="clear-link" href="{{ url_for('dashboard') }}">Clear</a>{% endif %}
+        </form>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>STUDENT</th><th>STUDENT ID</th><th>DEPARTMENT</th><th>EMAIL</th><th>PHONE</th><th></th></tr></thead>
+            <tbody>
+            {% for student in students %}
+              <tr>
+                <td><div class="student-cell"><div class="student-avatar color-{{ loop.index0 % 5 }}">{{ student.name[:1]|upper }}</div><div><strong>{{ student.name }}</strong><small>Student</small></div></div></td>
+                <td><span class="id-text">{{ student.student_id }}</span></td>
+                <td><span class="dept-tag">{{ student.department }}</span></td>
+                <td class="muted-cell">{{ student.email or '—' }}</td>
+                <td class="muted-cell">{{ student.phone or '—' }}</td>
+                <td><div class="row-actions"><button class="icon-btn" title="Edit student" onclick='editStudent({{ {"id":student.id,"name":student.name,"student_id":student.student_id,"department":student.department,"email":student.email or "","phone":student.phone or ""}|tojson }})'>✎</button><form method="post" action="{{ url_for('delete_student', student_id=student.id) }}" onsubmit="return confirm('Delete this student record?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="icon-btn danger" title="Delete student">⌫</button></form></div></td>
+              </tr>
+            {% else %}
+              <tr><td colspan="6"><div class="empty-state"><div>⌕</div><strong>No students found</strong><p>Try another search or add a new student.</p></div></td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="table-footer"><span>Showing <strong>{{ students|length }}</strong> of <strong>{{ matched }}</strong> students</span>
+          <span class="pager">
+            {% if page > 1 %}<a href="{{ url_for('dashboard', q=query, department=selected_department, page=page-1) }}">← Prev</a>{% endif %}
+            Page {{ page }} of {{ pages }}
+            {% if page < pages %}<a href="{{ url_for('dashboard', q=query, department=selected_department, page=page+1) }}">Next →</a>{% endif %}
+          </span></div>
+      </div>
+
+      <aside class="panel department-panel" id="departments">
+        <div class="panel-heading"><div><h2>Departments</h2><p>Students by department</p></div><span class="mini-icon">▤</span></div>
+        {% if departments %}
+          {% for dept in departments %}
+            <div class="department-row"><div class="dept-info"><span class="dept-dot dot-{{ loop.index0 % 5 }}"></span><span>{{ dept.department }}</span></div><strong>{{ dept.total }}</strong></div>
+            <div class="progress-track"><div class="progress-fill fill-{{ loop.index0 % 5 }}" style="width: {{ (dept.total / total * 100) if total else 0 }}%"></div></div>
+          {% endfor %}
+        {% else %}<div class="empty-small">Department data will appear here.</div>{% endif %}
+        <div class="tip-box"><span>✦</span><div><strong>Quick tip</strong><p>Use search and department filters to find a record faster.</p></div></div>
+      </aside>
+    </section>
+    <footer>Built with Flask & SQLite <span>·</span> CampusDesk Student Management System</footer>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="studentModal" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-head"><div><div class="eyebrow">STUDENT RECORD</div><h2 id="modalTitle">Add a student</h2><p>Enter the student's information below.</p></div><button class="close-btn" onclick="closeModal()">×</button></div>
+    <form id="studentForm" method="post" action="{{ url_for('add_student') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid">
+        <label>Full name <span>*</span><input name="name" id="fieldName" required maxlength="100" placeholder="e.g. Ayesha Rahman"></label>
+        <label>Student ID <span>*</span><input name="student_id" id="fieldStudentId" required maxlength="40" placeholder="e.g. CSE-2023-001"></label>
+        <label>Department <span>*</span><input name="department" id="fieldDepartment" required maxlength="80" placeholder="e.g. Computer Science"></label>
+        <label>Email address<input type="email" name="email" id="fieldEmail" maxlength="120" placeholder="student@example.com"></label>
+        <label class="full-field">Phone number<input name="phone" id="fieldPhone" maxlength="30" placeholder="+880 1XXX-XXXXXX"></label>
+      </div>
+      <div class="modal-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="submit" class="btn btn-primary" id="submitLabel">Save student</button></div>
+    </form>
+  </div>
+</div>
+<script>
+const modal = document.getElementById('studentModal');
+function openModal(){ document.getElementById('studentForm').reset(); document.getElementById('studentForm').action="{{ url_for('add_student') }}"; document.getElementById('modalTitle').textContent='Add a student'; document.getElementById('submitLabel').textContent='Save student'; modal.classList.add('show'); document.getElementById('fieldName').focus(); }
+function closeModal(){ modal.classList.remove('show'); }
+function editStudent(student){
+  document.getElementById('studentForm').reset();
+  document.getElementById('studentForm').action='/students/'+student.id+'/edit';
+  document.getElementById('modalTitle').textContent='Edit student';
+  document.getElementById('submitLabel').textContent='Save changes';
+  document.getElementById('fieldName').value=student.name;
+  document.getElementById('fieldStudentId').value=student.student_id;
+  document.getElementById('fieldDepartment').value=student.department;
+  document.getElementById('fieldEmail').value=student.email;
+  document.getElementById('fieldPhone').value=student.phone;
+  modal.classList.add('show');
+}
+document.addEventListener('keydown', e=>{if(e.key==='Escape')closeModal();});
+</script>
+</body>
+</html>
